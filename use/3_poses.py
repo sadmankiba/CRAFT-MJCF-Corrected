@@ -52,6 +52,7 @@ class ActuatorTarget:
     qpos_adr: int
     target_deg: float
     target_ctrl: float
+    target_ctrl_deg: float
     ctrl_low: float
     ctrl_high: float
     joint_low_deg: float
@@ -75,7 +76,12 @@ def target_for_actuator(
     actuator_name: str,
     target_deg: float,
 ) -> ActuatorTarget:
-    """Create an ActuatorTarget for the given actuator name and target joint angle in degrees."""
+    """Create an ActuatorTarget from a readable degree target.
+
+    MuJoCo position actuator controls are in the compiled model's angle unit,
+    which is radians here. Keep the pose table in degrees for readability, but
+    send radians to ``data.ctrl``.
+    """
     actuator_by_name = actuator_id_by_name(model)
     if actuator_name not in actuator_by_name:
         raise KeyError(f"Unknown actuator {actuator_name!r}. Available: {sorted(actuator_by_name)}")
@@ -89,17 +95,19 @@ def target_for_actuator(
         for value in (joint_low_rad, joint_high_rad)
     ]
     ctrl_low, ctrl_high = actuator_ctrlrange(model, actuator_id)
-    lower = max(joint_low_deg, ctrl_low)
-    upper = min(joint_high_deg, ctrl_high)
-    target_ctrl = float(np.clip(target_deg, lower, upper))
+    lower = max(joint_low_rad, ctrl_low)
+    upper = min(joint_high_rad, ctrl_high)
+    requested_ctrl = float(np.deg2rad(target_deg))
+    target_ctrl = float(np.clip(requested_ctrl, lower, upper))
     return ActuatorTarget(
         actuator_id=actuator_id,
         actuator_name=actuator_name,
         joint_id=joint_id,
         joint_name=name_of(model, mujoco.mjtObj.mjOBJ_JOINT, joint_id),
         qpos_adr=qpos_adr,
-        target_deg=target_ctrl,
+        target_deg=target_deg,
         target_ctrl=target_ctrl,
+        target_ctrl_deg=float(np.rad2deg(target_ctrl)),
         ctrl_low=ctrl_low,
         ctrl_high=ctrl_high,
         joint_low_deg=joint_low_deg,
@@ -188,9 +196,10 @@ def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
     print(f"Created {pose.name!r} pose with {len(pose.targets)} actuator targets:")
     for target in pose.targets:
         print(
-            f"  {target.actuator_name:10s} -> ctrl {target.target_ctrl:+.1f} "
+            f"  {target.actuator_name:10s} -> target {target.target_deg:+.1f} deg, "
+            f"ctrl {target.target_ctrl:+.3f} rad ({target.target_ctrl_deg:+.1f} deg) "
             f"(joint range [{target.joint_low_deg:+.1f}, {target.joint_high_deg:+.1f}] deg, "
-            f"ctrlrange [{target.ctrl_low:+.1f}, {target.ctrl_high:+.1f}])"
+            f"ctrlrange [{target.ctrl_low:+.3f}, {target.ctrl_high:+.3f}] rad)"
         )
 
     frame_index = 0
