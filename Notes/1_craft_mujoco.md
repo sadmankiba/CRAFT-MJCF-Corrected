@@ -78,6 +78,31 @@ For the index finger:
 | `index_2` | `index_2` | MCP forward |
 | `index_3` | `index_3` | PIP, with DIP coupled through `index_4` |
 
+MCP sides 
+- index_1: -45 towards middle finger, 0 - is a bit outwards from palm. 45 far away from middle finger.
+- middle_1: -45 towards ring finger, 0 in the middle , 45 towards index finger.
+- ring_1: -45 towards pinky, 0 in the mid, 45 towards middle.
+- pinky_1: -45 away from ring, 0 in the mid, 45 towards ring.
+- thumb_mcp: does not change anything. +ve moves slightly outwards.
+
+MCP forward
+- index_2: +2 makes vertical. 
+- middle_2: +2 makes vertical.
+- ring_2: +2 makes vertical.
+- pinky_2: +2 makes vertical.
+- thumb_2: always vertical. 0 does make it lie down. 
+
++2 -> 0 does not brings fi
+
+
+index_3 -> 0 : finger tip and middle totally straight , +90 curled inwards. It seems very flexible. Just changing the control from 0 -> 2.2 degree curls the full finger. 
+
+Has elasticity. If a finger is displaced by another finger, withdrawing the second's finger's force brings the first finger to original position. 
+
+thumb_mcp  thumb_2 -> 0 kind of vertical, thumb_2 -> 90 makes thumb go slightly inwards. 
+
+
+
 **Thumb**
 Thumb is similar but named slightly differently:
 

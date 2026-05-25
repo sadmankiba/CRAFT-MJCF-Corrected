@@ -1,2 +1,4 @@
 *.mp4
 use/output/*
+
+__pycache__/

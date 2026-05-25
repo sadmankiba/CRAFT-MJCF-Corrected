@@ -119,6 +119,13 @@ class CraftRenderer:
         if self.viewer is not None:
             self.viewer.sync()
 
+    def viewer_is_running(self) -> bool:
+        return self.viewer is not None and self.viewer.is_running()
+
+    def sync_viewer(self) -> None:
+        if self.viewer is not None:
+            self.viewer.sync()
+
     def __exit__(self, exc_type, exc, tb) -> None:
         if self.writer is not None:
             self.writer.close()

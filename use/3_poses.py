@@ -153,9 +153,29 @@ def step_and_render(
         f"frame: {frame_index + 1} | sim steps/frame: {args.sim_steps_per_frame}",
     ]
     renderer.render(data, lines)
-    # if args.onscreen:
-    #     time.sleep(max(0.0, 1.0 / args.fps))
     return frame_index + 1
+
+
+def keep_onscreen_viewer_alive(
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    renderer: CraftRenderer,
+    args: argparse.Namespace,
+) -> None:
+    """Keep the passive viewer open after the scripted pose sequence finishes."""
+    if not args.onscreen:
+        return
+
+    print("Pose sequence finished. Viewer will keep running; close the viewer window or press Ctrl-C to exit.")
+    try:
+        while renderer.viewer_is_running():
+            renderer.sync_viewer()
+            for _ in range(args.sim_steps_per_frame):
+                mujoco.mj_step(model, data)
+            renderer.sync_viewer()
+            time.sleep(max(0.0, 1.0 / args.fps))
+    except KeyboardInterrupt:
+        print("\nClosing onscreen viewer")
 
 
 def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
@@ -209,6 +229,7 @@ def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
                 "hold curl",
                 args,
             )
+        keep_onscreen_viewer_alive(model, data, renderer, args)
 
     return {
         "output_video": str(args.output_video) if args.output_video is not None else "",
