@@ -1,43 +1,40 @@
-"""Create and render a curled CRAFT hand pose in MuJoCo.
+"""Create and render some CRAFT hand poses in MuJoCo.
 
-The script loads ``craft_hand.xml``, builds a named curl pose, sends those
+The script loads ``craft_hand.xml``, builds a pose, sends those
 position targets to the MuJoCo actuators, lets the hand settle, holds the pose,
-and saves an MP4. Run from this directory or anywhere else:
-
-    /home/sadman/miniforge3/envs/dex4lab/bin/python use/3_poses.py
+and saves an MP4.
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 import pathlib
-import shutil
-import sys
 from dataclasses import dataclass
-from typing import Iterable
 
-HEADLESS = not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY")
+from craft_runtime import configure_headless_rendering
 
-if HEADLESS and __name__ == "__main__":
-    if not os.environ.get("CRAFT_POSES_XVFB") and shutil.which("xvfb-run"):
-        env = os.environ.copy()
-        env["CRAFT_POSES_XVFB"] = "1"
-        os.execvpe("xvfb-run", ["xvfb-run", "-a", sys.executable, *sys.argv], env)
-    os.environ.setdefault("MUJOCO_GL", "egl")
+configure_headless_rendering("CRAFT_POSES_XVFB")
 
-import cv2
-import imageio.v2 as imageio
 import mujoco
 import numpy as np
 
+from craft_model import (
+    DEFAULT_MODEL,
+    DEFAULT_USE_DIR,
+    actuator_ctrlrange,
+    actuator_id_by_name,
+    actuator_joint_id,
+    initial_ctrl_from_qpos,
+    joint_qpos_adr,
+    joint_range,
+    load_model,
+    name_of,
+)
+from craft_render import CraftRenderer, DEFAULT_HEIGHT, DEFAULT_WIDTH
+from craft_sequences import interpolate_ctrl
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
-DEFAULT_MODEL = REPO_ROOT / "craft_hand.xml"
-DEFAULT_OUTPUT = REPO_ROOT / "use" / "curl_pose.mp4"
 
-DEFAULT_WIDTH = 960
-DEFAULT_HEIGHT = 544
+DEFAULT_OUTPUT = DEFAULT_USE_DIR / "curl_pose.mp4"
 
 
 @dataclass(frozen=True)
@@ -67,35 +64,24 @@ class Pose:
         return ctrl
 
 
-def load_model(model_path: pathlib.Path) -> tuple[mujoco.MjModel, mujoco.MjData]:
-    model = mujoco.MjModel.from_xml_path(str(model_path))
-    data = mujoco.MjData(model)
-    mujoco.mj_forward(model, data)
-    return model, data
-
-
-def name_of(model: mujoco.MjModel, obj_type: int, obj_id: int) -> str:
-    return mujoco.mj_id2name(model, obj_type, obj_id) or f"{obj_type}_{obj_id}"
-
-
-def actuator_id_by_name(model: mujoco.MjModel) -> dict[str, int]:
-    return {
-        name_of(model, mujoco.mjtObj.mjOBJ_ACTUATOR, actuator_id): actuator_id
-        for actuator_id in range(model.nu)
-    }
-
-
-def target_for_actuator(model: mujoco.MjModel, actuator_name: str, target_deg: float) -> ActuatorTarget:
+def target_for_actuator(
+    model: mujoco.MjModel,
+    actuator_name: str,
+    target_deg: float,
+) -> ActuatorTarget:
     actuator_by_name = actuator_id_by_name(model)
     if actuator_name not in actuator_by_name:
         raise KeyError(f"Unknown actuator {actuator_name!r}. Available: {sorted(actuator_by_name)}")
 
     actuator_id = actuator_by_name[actuator_name]
-    joint_id = int(model.actuator_trnid[actuator_id, 0])
-    qpos_adr = int(model.jnt_qposadr[joint_id])
-    joint_low_rad, joint_high_rad = [float(value) for value in model.jnt_range[joint_id]]
-    joint_low_deg, joint_high_deg = [float(np.rad2deg(value)) for value in (joint_low_rad, joint_high_rad)]
-    ctrl_low, ctrl_high = [float(value) for value in model.actuator_ctrlrange[actuator_id]]
+    joint_id = actuator_joint_id(model, actuator_id)
+    qpos_adr = joint_qpos_adr(model, joint_id)
+    joint_low_rad, joint_high_rad = joint_range(model, joint_id)
+    joint_low_deg, joint_high_deg = [
+        float(np.rad2deg(value))
+        for value in (joint_low_rad, joint_high_rad)
+    ]
+    ctrl_low, ctrl_high = actuator_ctrlrange(model, actuator_id)
     lower = max(joint_low_deg, ctrl_low)
     upper = min(joint_high_deg, ctrl_high)
     target_ctrl = float(np.clip(target_deg, lower, upper))
@@ -142,80 +128,10 @@ def create_curl_pose(model: mujoco.MjModel) -> Pose:
     )
 
 
-def interpolate_ctrl(start: np.ndarray, end: np.ndarray, frames: int) -> Iterable[np.ndarray]:
-    if frames <= 1:
-        yield end.copy()
-        return
-    for alpha in np.linspace(0.0, 1.0, frames):
-        yield (1.0 - alpha) * start + alpha * end
-
-
-def initial_ctrl_from_qpos(model: mujoco.MjModel, data: mujoco.MjData) -> np.ndarray:
-    ctrl = np.zeros(model.nu, dtype=float)
-    for actuator_id in range(model.nu):
-        joint_id = int(model.actuator_trnid[actuator_id, 0])
-        qpos_adr = int(model.jnt_qposadr[joint_id])
-        low, high = [float(value) for value in model.actuator_ctrlrange[actuator_id]]
-        ctrl[actuator_id] = float(np.clip(np.rad2deg(data.qpos[qpos_adr]), low, high))
-    return ctrl
-
-
-def overlay_text(frame: np.ndarray, lines: list[str]) -> np.ndarray:
-    image = frame.copy()
-    line_height = 27
-    box_height = 18 + line_height * len(lines)
-    cv2.rectangle(image, (8, 8), (740, box_height), (0, 0, 0), -1)
-    for index, line in enumerate(lines):
-        cv2.putText(
-            image,
-            line,
-            (18, 34 + index * line_height),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.68,
-            (255, 255, 255),
-            2,
-            cv2.LINE_AA,
-        )
-    return image
-
-
-class VideoRenderer:
-    def __init__(self, model: mujoco.MjModel, output_path: pathlib.Path, args: argparse.Namespace):
-        self.model = model
-        self.output_path = output_path
-        self.args = args
-        self.renderer: mujoco.Renderer | None = None
-        self.writer = None
-        self.frame_count = 0
-
-    def __enter__(self) -> "VideoRenderer":
-        self.output_path.parent.mkdir(parents=True, exist_ok=True)
-        self.renderer = mujoco.Renderer(self.model, height=self.args.height, width=self.args.width)
-        self.writer = imageio.get_writer(self.output_path, fps=self.args.fps)
-        print(f"Saving video to {self.output_path}")
-        return self
-
-    def render(self, data: mujoco.MjData, lines: list[str]) -> None:
-        if self.renderer is None or self.writer is None:
-            raise RuntimeError("VideoRenderer must be used as a context manager")
-        self.renderer.update_scene(data, camera=self.args.camera)
-        frame = self.renderer.render()
-        if self.args.overlay:
-            frame = overlay_text(frame, lines)
-        self.writer.append_data(frame)
-        self.frame_count += 1
-
-    def __exit__(self, exc_type, exc, tb) -> None:
-        if self.writer is not None:
-            self.writer.close()
-        if self.renderer is not None:
-            self.renderer.close()
-
-
 def step_and_render(
     model: mujoco.MjModel,
     data: mujoco.MjData,
-    renderer: VideoRenderer,
+    renderer: CraftRenderer,
     ctrl: np.ndarray,
     frame_index: int,
     phase: str,
@@ -236,7 +152,7 @@ def step_and_render(
 def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
     model, data = load_model(args.model)
     pose = create_curl_pose(model)
-    start_ctrl = initial_ctrl_from_qpos(model, data)
+    start_ctrl = initial_ctrl_from_qpos(model, data, degrees=True)
     curl_ctrl = pose.as_ctrl(model, start_ctrl)
 
     print(f"Loaded {args.model}")
@@ -249,11 +165,40 @@ def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
         )
 
     frame_index = 0
-    with VideoRenderer(model, args.output_video, args) as renderer:
+    with CraftRenderer(
+        model,
+        data,
+        output_video=args.output_video,
+        camera=args.camera,
+        fps=args.fps,
+        width=args.width,
+        height=args.height,
+        overlay=args.overlay,
+        overlay_box_width=740,
+        overlay_font_scale=0.68,
+        overlay_line_height=27,
+        overlay_y0=34,
+    ) as renderer:
         for ctrl in interpolate_ctrl(start_ctrl, curl_ctrl, args.curl_frames):
-            frame_index = step_and_render(model, data, renderer, ctrl, frame_index, "open -> curl", args)
+            frame_index = step_and_render(
+                model,
+                data,
+                renderer,
+                ctrl,
+                frame_index,
+                "open -> curl",
+                args,
+            )
         for _ in range(args.hold_frames):
-            frame_index = step_and_render(model, data, renderer, curl_ctrl, frame_index, "hold curl", args)
+            frame_index = step_and_render(
+                model,
+                data,
+                renderer,
+                curl_ctrl,
+                frame_index,
+                "hold curl",
+                args,
+            )
 
     return {
         "output_video": str(args.output_video),
@@ -266,15 +211,35 @@ def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", type=pathlib.Path, default=DEFAULT_MODEL, help="Path to CRAFT hand MJCF")
-    parser.add_argument("--output-video", type=pathlib.Path, default=DEFAULT_OUTPUT, help="MP4 path to write")
+    parser.add_argument(
+        "--model",
+        type=pathlib.Path,
+        default=DEFAULT_MODEL,
+        help="Path to CRAFT hand MJCF",
+    )
+    parser.add_argument(
+        "--output-video",
+        type=pathlib.Path,
+        default=DEFAULT_OUTPUT,
+        help="MP4 path to write",
+    )
     parser.add_argument("--camera", default="front", help="MuJoCo camera name")
     parser.add_argument("--width", type=int, default=DEFAULT_WIDTH)
     parser.add_argument("--height", type=int, default=DEFAULT_HEIGHT)
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--sim-steps-per-frame", type=int, default=12)
-    parser.add_argument("--curl-frames", type=int, default=60, help="Rendered frames to move from open to curl")
-    parser.add_argument("--hold-frames", type=int, default=75, help="Rendered frames to hold the curl pose")
+    parser.add_argument(
+        "--curl-frames",
+        type=int,
+        default=60,
+        help="Rendered frames to move from open to curl",
+    )
+    parser.add_argument(
+        "--hold-frames",
+        type=int,
+        default=75,
+        help="Rendered frames to hold the curl pose",
+    )
     parser.add_argument("--overlay", action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
 

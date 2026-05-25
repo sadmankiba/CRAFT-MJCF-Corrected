@@ -9,36 +9,32 @@ offscreen MP4.
 from __future__ import annotations
 
 import argparse
-import json
-import os
 import pathlib
-import shutil
-import sys
 import time
-from dataclasses import asdict, dataclass
-from typing import Iterable
+from dataclasses import dataclass
 
-import cv2
-import imageio.v2 as imageio
+from craft_runtime import configure_headless_rendering
 
-if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
-    if not os.environ.get("CRAFT_DEMO_XVFB") and shutil.which("xvfb-run"):
-        env = os.environ.copy()
-        env["CRAFT_DEMO_XVFB"] = "1"
-        os.execvpe("xvfb-run", ["xvfb-run", "-a", sys.executable, *sys.argv], env)
-    os.environ.setdefault("MUJOCO_GL", "egl")
+configure_headless_rendering("CRAFT_DEMO_XVFB")
 
 import mujoco
 import numpy as np
 
-width = 960
-height = 544
+from craft_model import (
+    DEFAULT_MODEL,
+    DEFAULT_USE_DIR,
+    actuator_ctrlrange,
+    actuator_joint_id,
+    joint_qpos_adr,
+    joint_range,
+    load_model,
+    name_of,
+)
+from craft_render import CraftRenderer
+from craft_sequences import interp
 
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
-DEFAULT_MODEL = REPO_ROOT / "craft_hand.xml"
-DEFAULT_OUTPUT = REPO_ROOT / "use" / "demo_all_actuators.mp4"
-DEFAULT_SUMMARY = REPO_ROOT / "use" / "demo_all_actuators_summary.json"
+DEFAULT_OUTPUT = DEFAULT_USE_DIR / "demo_all_actuators.mp4"
 
 
 @dataclass
@@ -56,18 +52,18 @@ class ActuatorDemoInfo:
     joint_range_high: float
 
 
-def name_of(model: mujoco.MjModel, obj_type: int, obj_id: int) -> str:
-    return mujoco.mj_id2name(model, obj_type, obj_id) or f"{obj_type}_{obj_id}"
-
-
-def actuator_demo_infos(model: mujoco.MjModel, data: mujoco.MjData, range_source: str) -> list[ActuatorDemoInfo]:
-    """Create an object for each actuator containing info needed for the demo"""
+def actuator_demo_infos(
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    range_source: str,
+) -> list[ActuatorDemoInfo]:
+    """Create an object for each actuator containing info needed for the demo."""
     infos = []
     for actuator_id in range(model.nu):
-        joint_id = int(model.actuator_trnid[actuator_id, 0])
-        qpos_adr = int(model.jnt_qposadr[joint_id])
-        joint_low, joint_high = [float(v) for v in model.jnt_range[joint_id]]
-        ctrl_low, ctrl_high = [float(v) for v in model.actuator_ctrlrange[actuator_id]]
+        joint_id = actuator_joint_id(model, actuator_id)
+        qpos_adr = joint_qpos_adr(model, joint_id)
+        joint_low, joint_high = joint_range(model, joint_id)
+        ctrl_low, ctrl_high = actuator_ctrlrange(model, actuator_id)
         initial = float(data.qpos[qpos_adr])
 
         if range_source == "actuator":
@@ -93,87 +89,10 @@ def actuator_demo_infos(model: mujoco.MjModel, data: mujoco.MjData, range_source
     return infos
 
 
-def interp(start: float, end: float, num_steps: int) -> Iterable[float]:
-    """Return linearly spaced values between start and end.
-
-    "Interp" means interpolate: create values between two endpoints.
-    """
-    if num_steps <= 1:
-        yield end
-        return
-    for alpha in np.linspace(0.0, 1.0, num_steps):
-        yield float((1.0 - alpha) * start + alpha * end)
-
-
-def overlay_text(frame: np.ndarray, lines: list[str]) -> np.ndarray:
-    image = frame.copy()
-    x, y0 = 18, 30
-    line_height = 28
-    cv2.rectangle(image, (8, 8), (900, 8 + line_height * len(lines) + 12), (0, 0, 0), -1)
-    for idx, line in enumerate(lines):
-        cv2.putText(
-            image,
-            line,
-            (x, y0 + idx * line_height),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.72,
-            (255, 255, 255),
-            2,
-            cv2.LINE_AA,
-        )
-    return image
-
-
-class DemoRenderer:
-    def __init__(self, model: mujoco.MjModel, data: mujoco.MjData, args: argparse.Namespace):
-        self.model = model
-        self.data = data
-        self.args = args
-        self.renderer = None
-        self.writer = None
-        self.viewer = None
-        self.frame_count = 0
-
-    def __enter__(self) -> "DemoRenderer":
-        if self.args.output_video:
-            os.makedirs(self.args.output_video.parent, exist_ok=True)
-            self.args.output_video.parent.mkdir(parents=True, exist_ok=True)
-            self.renderer = mujoco.Renderer(self.model, height=height, width=width)
-            self.writer = imageio.get_writer(self.args.output_video, fps=self.args.fps)
-            print(f"Saving video to {self.args.output_video}")
-        if self.args.onscreen:
-            from mujoco import viewer
-
-            self.viewer = viewer.launch_passive(self.model, self.data)
-        return self
-
-    def render(self, data: mujoco.MjData, lines: list[str]) -> None:
-        if self.writer is not None and self.renderer is not None:
-            self.renderer.update_scene(data, camera=self.args.camera)
-            frame = self.renderer.render()
-            if self.args.overlay:
-                frame = overlay_text(frame, lines)
-            self.writer.append_data(frame)
-            self.frame_count += 1
-            if self.frame_count % 100 == 0:
-                print(f"Saved frame {self.frame_count}")
-
-        if self.viewer is not None:
-            self.viewer.sync()
-
-    def __exit__(self, exc_type, exc, tb) -> None:
-        if self.writer is not None:
-            self.writer.close()
-        if self.renderer is not None:
-            self.renderer.close()
-        if self.viewer is not None:
-            self.viewer.close()
-
-
 def step_to_target(
     model: mujoco.MjModel,
     data: mujoco.MjData,
-    renderer: DemoRenderer,
+    renderer: CraftRenderer,
     ctrl: np.ndarray,
     info: ActuatorDemoInfo,
     target: float,
@@ -195,14 +114,14 @@ def step_to_target(
     renderer.render(data, lines)
     if args.onscreen:
         time.sleep(max(0.0, 1.0 / args.fps))
-    
+
     return frame_index + 1
 
 
 def hold_target(
     model: mujoco.MjModel,
     data: mujoco.MjData,
-    renderer: DemoRenderer,
+    renderer: CraftRenderer,
     ctrl: np.ndarray,
     info: ActuatorDemoInfo,
     steps: int,
@@ -225,11 +144,8 @@ def hold_target(
     return frame_index
 
 
-def run_demo(args: argparse.Namespace) -> dict:
-    model = mujoco.MjModel.from_xml_path(str(DEFAULT_MODEL))
-    data = mujoco.MjData(model)
-    mujoco.mj_forward(model, data)
-
+def run_demo(args: argparse.Namespace) -> None:
+    model, data = load_model(DEFAULT_MODEL)
     infos = actuator_demo_infos(model, data, args.range_source)
 
     initial_ctrl = np.zeros(model.nu, dtype=float)
@@ -238,7 +154,16 @@ def run_demo(args: argparse.Namespace) -> dict:
 
     frame_index = 0
 
-    with DemoRenderer(model, data, args) as renderer:
+    with CraftRenderer(
+        model,
+        data,
+        output_video=args.output_video,
+        onscreen=args.onscreen,
+        camera=args.camera,
+        fps=args.fps,
+        overlay=args.overlay,
+        progress_interval=100,
+    ) as renderer:
         for info in infos:
             ctrl = initial_ctrl.copy()
             print(
@@ -247,12 +172,52 @@ def run_demo(args: argparse.Namespace) -> dict:
             )
 
             for target in interp(info.initial, info.minimum, args.steps_per_phase):
-                frame_index = step_to_target(model, data, renderer, ctrl, info, target, frame_index, "initial -> min", args)
+                frame_index = step_to_target(
+                    model,
+                    data,
+                    renderer,
+                    ctrl,
+                    info,
+                    target,
+                    frame_index,
+                    "initial -> min",
+                    args,
+                )
             for target in interp(info.minimum, info.maximum, args.steps_per_phase):
-                frame_index = step_to_target(model, data, renderer, ctrl, info, target, frame_index, "min -> max", args)
+                frame_index = step_to_target(
+                    model,
+                    data,
+                    renderer,
+                    ctrl,
+                    info,
+                    target,
+                    frame_index,
+                    "min -> max",
+                    args,
+                )
             for target in interp(info.maximum, info.initial, args.steps_per_phase):
-                frame_index = step_to_target(model, data, renderer, ctrl, info, target, frame_index, "max -> initial", args)
-            frame_index = hold_target(model, data, renderer, ctrl, info, args.pause_steps, frame_index, "pause", args)
+                frame_index = step_to_target(
+                    model,
+                    data,
+                    renderer,
+                    ctrl,
+                    info,
+                    target,
+                    frame_index,
+                    "max -> initial",
+                    args,
+                )
+            frame_index = hold_target(
+                model,
+                data,
+                renderer,
+                ctrl,
+                info,
+                args.pause_steps,
+                frame_index,
+                "pause",
+                args,
+            )
 
 
 def parse_args() -> argparse.Namespace:
@@ -289,16 +254,18 @@ def parse_args() -> argparse.Namespace:
         parser.error("--fps must be positive")
     if args.sim_steps_per_frame <= 0:
         parser.error("--sim-steps-per-frame must be positive")
-    
+
     if args.output_video:
-        args.output_video = pathlib.Path((args.output_video).with_suffix("").as_posix() + f"_fps_{args.fps}_phase_{args.steps_per_phase}_pause_{args.pause_steps}_sim_{args.sim_steps_per_frame}.mp4")
-        
+        args.output_video = pathlib.Path(
+            (args.output_video).with_suffix("").as_posix()
+            + f"_fps_{args.fps}_phase_{args.steps_per_phase}_pause_{args.pause_steps}_sim_{args.sim_steps_per_frame}.mp4"
+        )
+
     return args
 
 
 def main() -> None:
-    args = parse_args()
-    run_demo(args)
+    run_demo(parse_args())
 
 
 if __name__ == "__main__":
