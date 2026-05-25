@@ -2,18 +2,20 @@
 
 The script loads ``craft_hand.xml``, builds a pose, sends those
 position targets to the MuJoCo actuators, lets the hand settle, holds the pose,
-and saves an MP4.
+and either renders onscreen or saves an MP4.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
+import time
 from dataclasses import dataclass
 
 from craft_runtime import configure_headless_rendering
 
-configure_headless_rendering("CRAFT_POSES_XVFB")
+configure_headless_rendering("CRAFT_POSES_XVFB", use_xvfb=False)
 
 import mujoco
 import numpy as np
@@ -35,6 +37,10 @@ from craft_sequences import interpolate_ctrl
 
 
 DEFAULT_OUTPUT = DEFAULT_USE_DIR / "curl_pose.mp4"
+
+DEFAULT_CAMERA = "front"
+DEFAULT_CURL_FRAMES = 60
+DEFAULT_HOLD_FRAMES = 75
 
 
 @dataclass(frozen=True)
@@ -69,6 +75,7 @@ def target_for_actuator(
     actuator_name: str,
     target_deg: float,
 ) -> ActuatorTarget:
+    """Create an ActuatorTarget for the given actuator name and target joint angle in degrees."""
     actuator_by_name = actuator_id_by_name(model)
     if actuator_name not in actuator_by_name:
         raise KeyError(f"Unknown actuator {actuator_name!r}. Available: {sorted(actuator_by_name)}")
@@ -146,13 +153,15 @@ def step_and_render(
         f"frame: {frame_index + 1} | sim steps/frame: {args.sim_steps_per_frame}",
     ]
     renderer.render(data, lines)
+    # if args.onscreen:
+    #     time.sleep(max(0.0, 1.0 / args.fps))
     return frame_index + 1
 
 
 def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
     model, data = load_model(args.model)
     pose = create_curl_pose(model)
-    start_ctrl = initial_ctrl_from_qpos(model, data, degrees=True)
+    start_ctrl = initial_ctrl_from_qpos(model, data)
     curl_ctrl = pose.as_ctrl(model, start_ctrl)
 
     print(f"Loaded {args.model}")
@@ -169,17 +178,18 @@ def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
         model,
         data,
         output_video=args.output_video,
-        camera=args.camera,
+        onscreen=args.onscreen,
+        camera=DEFAULT_CAMERA,
         fps=args.fps,
-        width=args.width,
-        height=args.height,
+        width=DEFAULT_WIDTH,
+        height=DEFAULT_HEIGHT,
         overlay=args.overlay,
         overlay_box_width=740,
         overlay_font_scale=0.68,
         overlay_line_height=27,
         overlay_y0=34,
     ) as renderer:
-        for ctrl in interpolate_ctrl(start_ctrl, curl_ctrl, args.curl_frames):
+        for ctrl in interpolate_ctrl(start_ctrl, curl_ctrl, DEFAULT_CURL_FRAMES):
             frame_index = step_and_render(
                 model,
                 data,
@@ -189,7 +199,7 @@ def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
                 "open -> curl",
                 args,
             )
-        for _ in range(args.hold_frames):
+        for _ in range(DEFAULT_HOLD_FRAMES):
             frame_index = step_and_render(
                 model,
                 data,
@@ -201,7 +211,7 @@ def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
             )
 
     return {
-        "output_video": str(args.output_video),
+        "output_video": str(args.output_video) if args.output_video is not None else "",
         "frames": frame_index,
         "fps": args.fps,
         "duration_sec": frame_index / args.fps,
@@ -211,6 +221,7 @@ def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--onscreen", action="store_true", help="Render in a MuJoCo passive viewer")
     parser.add_argument(
         "--model",
         type=pathlib.Path,
@@ -221,49 +232,37 @@ def parse_args() -> argparse.Namespace:
         "--output-video",
         type=pathlib.Path,
         default=DEFAULT_OUTPUT,
-        help="MP4 path to write",
+        help="MP4 path to write. Use --no-save-video to disable.",
     )
-    parser.add_argument("--camera", default="front", help="MuJoCo camera name")
-    parser.add_argument("--width", type=int, default=DEFAULT_WIDTH)
-    parser.add_argument("--height", type=int, default=DEFAULT_HEIGHT)
+    parser.add_argument("--no-save-video", action="store_true", help="Disable offscreen video writing")
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--sim-steps-per-frame", type=int, default=12)
-    parser.add_argument(
-        "--curl-frames",
-        type=int,
-        default=60,
-        help="Rendered frames to move from open to curl",
-    )
-    parser.add_argument(
-        "--hold-frames",
-        type=int,
-        default=75,
-        help="Rendered frames to hold the curl pose",
-    )
     parser.add_argument("--overlay", action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
 
+    if args.no_save_video:
+        args.output_video = None
+    if args.output_video is None and not args.onscreen:
+        parser.error("Nothing to render: choose --onscreen or provide --output-video")
+    if args.onscreen and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        parser.error("--onscreen requires a display server; use --output-video for headless rendering")
     if args.fps <= 0:
         parser.error("--fps must be positive")
     if args.sim_steps_per_frame <= 0:
         parser.error("--sim-steps-per-frame must be positive")
-    if args.curl_frames <= 0:
-        parser.error("--curl-frames must be positive")
-    if args.hold_frames <= 0:
-        parser.error("--hold-frames must be positive")
-    if args.width <= 0 or args.height <= 0:
-        parser.error("--width and --height must be positive")
 
     args.model = args.model.resolve()
-    args.output_video = args.output_video.resolve()
+    if args.output_video is not None:
+        args.output_video = args.output_video.resolve()
     return args
 
 
 def main() -> None:
     summary = run_curl_pose(parse_args())
+    output_label = summary["output_video"] or "onscreen only"
     print(
-        "Done: {output_video} | {frames} frames | {duration_sec:.2f}s video | "
-        "{final_time:.3f}s simulated".format(**summary)
+        f"Done: {output_label} | {summary['frames']} frames | "
+        f"{summary['duration_sec']:.2f}s video | {summary['final_time']:.3f}s simulated"
     )
 
 
