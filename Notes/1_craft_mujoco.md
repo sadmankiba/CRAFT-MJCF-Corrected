@@ -1,7 +1,7 @@
 # CRAFT MuJoCo 
 
 
-How are the ranges derived and why are they different here?
+## How are the ranges derived and why are they different here?
 
 ```
 JointInfo(name='index_2', type=3, qpos_adr=1, dof_adr=1, range_low=0.0, range_high=2.0943951023931953, limited=True)
@@ -116,4 +116,74 @@ CRAFT MCP Side    -> XML finger_1
 CRAFT MCP Forward -> XML finger_2
 CRAFT PIP         -> XML finger_3
 XML finger_4      -> follows finger_3 automatically
+```
+
+
+## Why Does MuJoCo Seem Slow in Moving Joints?
+
+If your MuJoCo model is behaving like a "slow," underdamped, or weak system that stalls before reaching its goal, it is almost always caused by one of two things:
+
+1. Weak Actuator Gains ($Kp$ / $Kd$)
+
+If you are using position control, your actuator acts like a PD controller. If the proportional gain ($Kp$) is too low, the motor won't generate enough torque to overcome gravity, inertia, or joint friction to reach the target position.
+
+* **The Fix:** Increase the `kp` attribute in your MJCF XML file for that actuator.
+
+2. Mismatch Between Control Step and Physics Step
+
+MuJoCo advances the physics equations by a discrete time step, defined as `model.opt.timestep` (often set to $0.002$ seconds, or $500\text{ Hz}$). If your Python control loop only calls `mj_step()` once per control cycle but expects the robot to move significantly, it won't have enough physics updates to get there.
+
+**How to Structure Your Simulation Loop?**
+
+To allow the robot enough time to physically move to a target, you must run multiple simulation physics steps for every single "control/action" step.
+
+Use a loop execution structure like this:
+
+```python
+import mujoco
+import numpy as np
+
+# Load your model and data
+model = mujoco.MjModel.from_xml_path('robot.xml')
+data = mujoco.MjData(model)
+
+# Define your control rate (e.g., your policy runs at 50 Hz)
+control_dt = 0.02  
+physics_dt = model.opt.timestep  # e.g., 0.002 seconds (500 Hz)
+
+# Calculate how many physics steps happen per control step
+steps_per_action = int(control_dt / physics_dt)  # 0.02 / 0.002 = 10 steps
+
+# Set your target joint position
+# (Assuming position control actuators are configured in XML)
+data.ctrl[0] = 1.57  # Target angle in radians
+
+# --- THE CORRECT STEPPING LOOP ---
+# Instead of sleeping, let MuJoCo integrate physics over multiple steps
+for _ in range(steps_per_action):
+    mujoco.mj_step(model, data)
+
+# At this point, 20ms of simulation time has passed, 
+# giving the actuators time to apply force and move the joints.
+print(f"Current joint position after action step: {data.qpos[0]}")
+
+```
+
+**Quick Hardware/XML Tuning Checklist**
+
+If you implement the loop above and the joints still move too slowly or stall out, check your MJCF (`.xml`) robot definition:
+
+* Increase Gain: ```xml
+
+```
+*Try bumping up your `kp` value.*
+
+```
+
+
+* Check Force Limits: Ensure your `forcerange` isn't clamping the maximum torque too low, preventing the motor from lifting the arm/joint.
+* Add Damping: If increasing `kp` makes the robot overshoot or oscillate wildly, increase the joint damping in the asset definition:
+```xml
+<joint name="joint_name" type="hinge" damping="5.0"/>
+
 ```
