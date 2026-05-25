@@ -31,6 +31,9 @@ if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
 import mujoco
 import numpy as np
 
+width = 960
+height = 544
+
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEFAULT_MODEL = REPO_ROOT / "craft_hand.xml"
@@ -58,6 +61,7 @@ def name_of(model: mujoco.MjModel, obj_type: int, obj_id: int) -> str:
 
 
 def actuator_demo_infos(model: mujoco.MjModel, data: mujoco.MjData, range_source: str) -> list[ActuatorDemoInfo]:
+    """Create an object for each actuator containing info needed for the demo"""
     infos = []
     for actuator_id in range(model.nu):
         joint_id = int(model.actuator_trnid[actuator_id, 0])
@@ -90,6 +94,10 @@ def actuator_demo_infos(model: mujoco.MjModel, data: mujoco.MjData, range_source
 
 
 def interp(start: float, end: float, num_steps: int) -> Iterable[float]:
+    """Return linearly spaced values between start and end.
+
+    "Interp" means interpolate: create values between two endpoints.
+    """
     if num_steps <= 1:
         yield end
         return
@@ -128,8 +136,9 @@ class DemoRenderer:
 
     def __enter__(self) -> "DemoRenderer":
         if self.args.output_video:
+            os.makedirs(self.args.output_video.parent, exist_ok=True)
             self.args.output_video.parent.mkdir(parents=True, exist_ok=True)
-            self.renderer = mujoco.Renderer(self.model, height=self.args.height, width=self.args.width)
+            self.renderer = mujoco.Renderer(self.model, height=height, width=width)
             self.writer = imageio.get_writer(self.args.output_video, fps=self.args.fps)
             print(f"Saving video to {self.args.output_video}")
         if self.args.onscreen:
@@ -186,6 +195,7 @@ def step_to_target(
     renderer.render(data, lines)
     if args.onscreen:
         time.sleep(max(0.0, 1.0 / args.fps))
+    
     return frame_index + 1
 
 
@@ -216,19 +226,17 @@ def hold_target(
 
 
 def run_demo(args: argparse.Namespace) -> dict:
-    model = mujoco.MjModel.from_xml_path(str(args.model))
+    model = mujoco.MjModel.from_xml_path(str(DEFAULT_MODEL))
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
 
     infos = actuator_demo_infos(model, data, args.range_source)
+
     initial_ctrl = np.zeros(model.nu, dtype=float)
     for info in infos:
         initial_ctrl[info.actuator_id] = info.initial
 
     frame_index = 0
-    max_abs_qvel = 0.0
-    max_abs_qacc = 0.0
-    max_contacts = 0
 
     with DemoRenderer(model, data, args) as renderer:
         for info in infos:
@@ -246,35 +254,9 @@ def run_demo(args: argparse.Namespace) -> dict:
                 frame_index = step_to_target(model, data, renderer, ctrl, info, target, frame_index, "max -> initial", args)
             frame_index = hold_target(model, data, renderer, ctrl, info, args.pause_steps, frame_index, "pause", args)
 
-            max_abs_qvel = max(max_abs_qvel, float(np.max(np.abs(data.qvel))) if model.nv else 0.0)
-            max_abs_qacc = max(max_abs_qacc, float(np.max(np.abs(data.qacc))) if model.nv else 0.0)
-            max_contacts = max(max_contacts, int(data.ncon))
-
-    return {
-        "model": str(args.model),
-        "output_video": str(args.output_video) if args.output_video else None,
-        "range_source": args.range_source,
-        "camera": args.camera,
-        "fps": args.fps,
-        "frames": frame_index,
-        "sim_steps_per_frame": args.sim_steps_per_frame,
-        "steps_per_phase": args.steps_per_phase,
-        "pause_steps": args.pause_steps,
-        "dt": float(model.opt.timestep),
-        "nu": int(model.nu),
-        "nq": int(model.nq),
-        "nv": int(model.nv),
-        "max_abs_qvel": max_abs_qvel,
-        "max_abs_qacc": max_abs_qacc,
-        "max_contacts": max_contacts,
-        "actuators": [asdict(info) for info in infos],
-        "status": "ok",
-    }
-
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", type=pathlib.Path, default=DEFAULT_MODEL)
     parser.add_argument("--onscreen", action="store_true", help="Render in a MuJoCo passive viewer")
     parser.add_argument(
         "--output-video",
@@ -283,10 +265,7 @@ def parse_args() -> argparse.Namespace:
         help="Path to save an offscreen MP4. Use --no-save-video to disable.",
     )
     parser.add_argument("--no-save-video", action="store_true", help="Disable offscreen video writing")
-    parser.add_argument("--summary-json", type=pathlib.Path, default=DEFAULT_SUMMARY)
     parser.add_argument("--camera", default="front", help="MuJoCo camera name for offscreen rendering")
-    parser.add_argument("--width", type=int, default=960)
-    parser.add_argument("--height", type=int, default=544)
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--sim-steps-per-frame", type=int, default=12)
     parser.add_argument("--steps-per-phase", type=int, default=45)
@@ -310,30 +289,16 @@ def parse_args() -> argparse.Namespace:
         parser.error("--fps must be positive")
     if args.sim_steps_per_frame <= 0:
         parser.error("--sim-steps-per-frame must be positive")
+    
+    if args.output_video:
+        args.output_video = pathlib.Path((args.output_video).with_suffix("").as_posix() + f"_fps_{args.fps}_phase_{args.steps_per_phase}_pause_{args.pause_steps}_sim_{args.sim_steps_per_frame}.mp4")
+        
     return args
 
 
 def main() -> None:
     args = parse_args()
-    summary = run_demo(args)
-    if args.summary_json is not None:
-        args.summary_json.parent.mkdir(parents=True, exist_ok=True)
-        args.summary_json.write_text(json.dumps(summary, indent=2) + "\n")
-    print(
-        json.dumps(
-            {
-                "status": summary["status"],
-                "output_video": summary["output_video"],
-                "summary_json": str(args.summary_json) if args.summary_json else None,
-                "actuators": summary["nu"],
-                "frames": summary["frames"],
-                "max_abs_qvel": summary["max_abs_qvel"],
-                "max_abs_qacc": summary["max_abs_qacc"],
-                "max_contacts": summary["max_contacts"],
-            },
-            indent=2,
-        )
-    )
+    run_demo(args)
 
 
 if __name__ == "__main__":
