@@ -36,7 +36,7 @@ from craft_render import CraftRenderer, DEFAULT_HEIGHT, DEFAULT_WIDTH
 from craft_sequences import interpolate_ctrl
 
 
-DEFAULT_OUTPUT = DEFAULT_USE_DIR / "curl_pose.mp4"
+DEFAULT_OUTPUT = DEFAULT_USE_DIR / "pose.mp4"
 
 DEFAULT_CAMERA = "front"
 DEFAULT_CURL_FRAMES = 60
@@ -101,21 +101,22 @@ def target_for_actuator(
 
 def create_curl_pose(model: mujoco.MjModel) -> Pose:
     """Return a natural hand curl pose using target radians."""
+    # curl all fingers
     target_ctrl_rad = {
         "index_1": 0.0,
-        "index_2": 5.0,
+        "index_2": 2.0,
         "index_3": 1.92,
         "middle_1": 0.0,
-        "middle_2": 5.0,
+        "middle_2": 2.0,
         "middle_3": 1.92,
         "ring_1": 0.0,
-        "ring_2": 5.0,
+        "ring_2": 2.0,
         "ring_3": 1.92,
         "pinky_1": 0.0,
-        "pinky_2": 5.0,
+        "pinky_2": 2.0,
         "pinky_3": 1.92,
         "thumb_mcp": 0.0,
-        "thumb_2": 5.0,
+        "thumb_2": 2.0,
         "thumb_3": 1.92,
     }
     return Pose(
@@ -127,11 +128,130 @@ def create_curl_pose(model: mujoco.MjModel) -> Pose:
     )
 
 
+def create_victory_pose(model: mujoco.MjModel) -> Pose:
+    """Return a victory hand pose using target radians."""
+    # curl thumb, ring and pink; leave index and middle fingers open
+    target_ctrl_rad = {
+        "index_1": 0.0,
+        "index_2": 0.0,
+        "index_3": 0.0,
+        "middle_1": 0.0,
+        "middle_2": 0.0,
+        "middle_3": 0.0,
+        "ring_1": 0.0,
+        "ring_2": 2.0,
+        "ring_3": 1.92,
+        "pinky_1": 0.0,
+        "pinky_2": 2.0,
+        "pinky_3": 1.92,
+        "thumb_mcp": 0.0,
+        "thumb_2": 2.0,
+        "thumb_3": 1.92,
+    }
+    return Pose(
+        name="victory",
+        targets=tuple(
+            target_for_actuator(model, actuator_name, target_rad)
+            for actuator_name, target_rad in target_ctrl_rad.items()
+        ),
+    )
+
+
+def create_beautiful_pose(model: mujoco.MjModel) -> Pose:
+    # pinch with thumb and index; slightly curl middle, ring, pinky
+    target_ctrl_rad = {
+        "index_1": 0.0,
+        "index_2": 1.5,
+        "index_3": 0.7,
+        "middle_1": 0.0,
+        "middle_2": 0.5,
+        "middle_3": 0.5,
+        "ring_1": 0.0,
+        "ring_2": 0.4,
+        "ring_3": 0.4,
+        "pinky_1": 0.0,
+        "pinky_2": 0.3,
+        "pinky_3": 0.3,
+        "thumb_mcp": 0.0,
+        "thumb_2": 2.0,
+        "thumb_3": 1.0,
+    }
+    return Pose(
+        name="beautiful",
+        targets=tuple(
+            target_for_actuator(model, actuator_name, target_rad)
+            for actuator_name, target_rad in target_ctrl_rad.items()
+        ),
+    )
+
+
+def create_spread_pose(model: mujoco.MjModel) -> Pose:
+    # all fingers open
+    # index max +ve, middle some +ve, ring some -ve, pinky max -ve, thumb does not matter
+    target_ctrl_rad = {
+        "index_1": 1.571,
+        "index_2": 0,
+        "index_3": 0,
+        "middle_1": 0.3,
+        "middle_2": 0,
+        "middle_3": 0,
+        "ring_1": -0.3,
+        "ring_2": 0,
+        "ring_3": 0,
+        "pinky_1": -1.571,
+        "pinky_2": 0,
+        "pinky_3": 0,
+        "thumb_mcp": 0.0,
+        "thumb_2": 0,
+        "thumb_3": 0,
+    }
+    return Pose(
+        name="spread",
+        targets=tuple(
+            target_for_actuator(model, actuator_name, target_rad)
+            for actuator_name, target_rad in target_ctrl_rad.items()
+        ),
+    )
+
+
+POSE_FACTORIES = {
+    "beautiful": create_beautiful_pose,
+    "curl": create_curl_pose,
+    "spread": create_spread_pose,
+    "victory": create_victory_pose,
+}
+
+
+def selected_pose_names(pose_name: str) -> list[str]:
+    if pose_name == "all":
+        return sorted(POSE_FACTORIES)
+    return [pose_name]
+
+
+def output_path_for_pose(output_video: pathlib.Path | None, pose_name: str) -> pathlib.Path | None:
+    if output_video is None:
+        return None
+    suffix = output_video.suffix or ".mp4"
+    stem = output_video.stem
+    if stem == pose_name or stem.endswith(f"_{pose_name}"):
+        return output_video.with_suffix(suffix)
+    return output_video.with_name(f"{stem}_{pose_name}{suffix}")
+
+
+def create_pose(model: mujoco.MjModel, pose_name: str) -> Pose:
+    try:
+        return POSE_FACTORIES[pose_name](model)
+    except KeyError as exc:
+        available = ", ".join(selected_pose_names("all"))
+        raise ValueError(f"Unknown pose {pose_name!r}. Available poses: {available}") from exc
+
+
 def step_and_render(
     model: mujoco.MjModel,
     data: mujoco.MjData,
     renderer: CraftRenderer,
     ctrl: np.ndarray,
+    pose_name: str,
     frame_index: int,
     phase: str,
     args: argparse.Namespace,
@@ -141,7 +261,7 @@ def step_and_render(
         mujoco.mj_step(model, data)
 
     lines = [
-        f"CRAFT pose: curl | phase: {phase}",
+        f"CRAFT pose: {pose_name} | phase: {phase}",
         f"frame: {frame_index + 1} | sim steps/frame: {args.sim_steps_per_frame}",
     ]
     renderer.render(data, lines)
@@ -171,10 +291,20 @@ def keep_onscreen_viewer_alive(
 
 
 def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
+    return run_pose(args, args.pose_name, args.output_video)
+
+
+def run_pose(
+    args: argparse.Namespace,
+    pose_name: str,
+    output_video: pathlib.Path | None,
+    *,
+    keep_viewer_alive: bool = True,
+) -> dict[str, float | int | str]:
     model, data = load_model(args.model)
-    pose = create_curl_pose(model)
+    pose = create_pose(model, pose_name)
     start_ctrl = initial_ctrl_from_qpos(model, data)
-    curl_ctrl = pose.as_ctrl(model, start_ctrl)
+    pose_ctrl = pose.as_ctrl(model, start_ctrl)
 
     print(f"Loaded {args.model}")
     print(f"Created {pose.name!r} pose with {len(pose.targets)} actuator targets:")
@@ -189,7 +319,7 @@ def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
     with CraftRenderer(
         model,
         data,
-        output_video=args.output_video,
+        output_video=output_video,
         onscreen=args.onscreen,
         camera=DEFAULT_CAMERA,
         fps=args.fps,
@@ -201,14 +331,15 @@ def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
         overlay_line_height=27,
         overlay_y0=34,
     ) as renderer:
-        for ctrl in interpolate_ctrl(start_ctrl, curl_ctrl, DEFAULT_CURL_FRAMES):
+        for ctrl in interpolate_ctrl(start_ctrl, pose_ctrl, DEFAULT_CURL_FRAMES):
             frame_index = step_and_render(
                 model,
                 data,
                 renderer,
                 ctrl,
+                pose.name,
                 frame_index,
-                "open -> curl",
+                f"open -> {pose.name}",
                 args,
             )
         for _ in range(DEFAULT_HOLD_FRAMES):
@@ -216,20 +347,40 @@ def run_curl_pose(args: argparse.Namespace) -> dict[str, float | int | str]:
                 model,
                 data,
                 renderer,
-                curl_ctrl,
+                pose_ctrl,
+                pose.name,
                 frame_index,
-                "hold curl",
+                f"hold {pose.name}",
                 args,
             )
-        keep_onscreen_viewer_alive(model, data, renderer, args)
+        if keep_viewer_alive:
+            keep_onscreen_viewer_alive(model, data, renderer, args)
 
     return {
-        "output_video": str(args.output_video) if args.output_video is not None else "",
+        "pose": pose.name,
+        "output_video": str(output_video) if output_video is not None else "",
         "frames": frame_index,
         "fps": args.fps,
         "duration_sec": frame_index / args.fps,
         "final_time": float(data.time),
     }
+
+
+def run_selected_poses(args: argparse.Namespace) -> list[dict[str, float | int | str]]:
+    pose_names = selected_pose_names(args.pose_name)
+    summaries = []
+    for index, pose_name in enumerate(pose_names):
+        output_video = output_path_for_pose(args.output_video, pose_name)
+        print(f"\n=== Running pose {index + 1}/{len(pose_names)}: {pose_name} ===")
+        summaries.append(
+            run_pose(
+                args,
+                pose_name,
+                output_video,
+                keep_viewer_alive=args.onscreen and index == len(pose_names) - 1,
+            )
+        )
+    return summaries
 
 
 def parse_args() -> argparse.Namespace:
@@ -248,6 +399,13 @@ def parse_args() -> argparse.Namespace:
         help="MP4 path to write. Use --no-save-video to disable.",
     )
     parser.add_argument("--no-save-video", action="store_true", help="Disable offscreen video writing")
+    parser.add_argument(
+        "--pose",
+        dest="pose_name",
+        choices=[*selected_pose_names("all"), "all"],
+        default="all",
+        help="Pose to simulate. Use 'all' to save one video per pose.",
+    )
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--sim-steps-per-frame", type=int, default=12)
     parser.add_argument("--overlay", action=argparse.BooleanOptionalAction, default=True)
@@ -271,12 +429,14 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    summary = run_curl_pose(parse_args())
-    output_label = summary["output_video"] or "onscreen only"
-    print(
-        f"Done: {output_label} | {summary['frames']} frames | "
-        f"{summary['duration_sec']:.2f}s video | {summary['final_time']:.3f}s simulated"
-    )
+    summaries = run_selected_poses(parse_args())
+    print("\nDone:")
+    for summary in summaries:
+        output_label = summary["output_video"] or "onscreen only"
+        print(
+            f"  {summary['pose']}: {output_label} | {summary['frames']} frames | "
+            f"{summary['duration_sec']:.2f}s video | {summary['final_time']:.3f}s simulated"
+        )
 
 
 if __name__ == "__main__":

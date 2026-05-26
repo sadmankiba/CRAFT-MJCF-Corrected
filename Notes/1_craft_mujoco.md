@@ -216,6 +216,8 @@ If you implement the loop above and the joints still move too slowly or stall ou
 
 ## Scripts
 
+Runs with corrected xml.
+
 ```sh
 # No on-screen rendering and save video
 python3 3_poses.py 
@@ -223,6 +225,6 @@ python3 3_poses.py
 # On-screen rendering and do not save video 
 python3 3_poses.py --onscreen --no-save-video
 
-# With corrected xml
-python3 3_poses.py --onscreen --no-save-video --model /home/sadman/Git-Repos/robot-ai/dex_manip/Dex4Lab/third_party/CRAFT-hand-MJCF/craft_hand_corrected.xml
+# A particular pose 
+python 3_poses.py --pose victory --onscreen --no-save-video
 ```
