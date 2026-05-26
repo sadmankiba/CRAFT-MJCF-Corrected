@@ -10,7 +10,7 @@ import numpy as np
 
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
-DEFAULT_MODEL = REPO_ROOT / "craft_hand.xml"
+DEFAULT_MODEL = REPO_ROOT / "craft_hand_corrected.xml"
 DEFAULT_USE_DIR = REPO_ROOT / "use"
 
 
@@ -110,13 +110,12 @@ def actuator_infos(model: mujoco.MjModel) -> list[ActuatorInfo]:
 def initial_ctrl_from_qpos(
     model: mujoco.MjModel,
     data: mujoco.MjData,
-    degree: bool = False,
 ) -> np.ndarray:
     ctrl = np.zeros(model.nu, dtype=float)
     for actuator_id in range(model.nu):
         joint_id = actuator_joint_id(model, actuator_id)
         qpos_adr = joint_qpos_adr(model, joint_id)
         low, high = actuator_ctrlrange(model, actuator_id)
-        value = np.rad2deg(data.qpos[qpos_adr]) if degree else data.qpos[qpos_adr]
+        value = data.qpos[qpos_adr]
         ctrl[actuator_id] = float(np.clip(value, low, high))
     return ctrl
