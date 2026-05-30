@@ -1,6 +1,12 @@
 <mujoco model="craft_hand_robosuite">
     <compiler angle="radian" meshdir="meshes" />
 
+    <extension>
+        <plugin plugin="mujoco.sdf.mesh">
+            <instance name="hand_plugin"/>
+        </plugin>
+    </extension>
+
     <default>
         <geom type="mesh" xyaxes="1 0 0 0 0 1" rgba="0.54 0.55 0.55 1" contype="0" conaffinity="0" group="1" />
         <joint armature="0.02" damping="0.05" frictionloss="0.002" />
@@ -9,27 +15,69 @@
     <option sdf_iterations="5" sdf_initpoints="20" />
 
     <asset>
-        <mesh name="base" file="meshes/base.stl" scale="0.001 0.001 0.001"  />
-        <mesh name="index1" file="meshes/index1.stl" scale="0.001 0.001 0.001" />
-        <mesh name="index2" file="meshes/index2.stl" scale="0.001 0.001 0.001" />
-        <mesh name="index3" file="meshes/index3.stl" scale="0.001 0.001 0.001" />
-        <mesh name="index4" file="meshes/index4.stl" scale="0.001 0.001 0.001" />
-        <mesh name="middle1" file="meshes/middle1.stl" scale="0.001 0.001 0.001" />
-        <mesh name="middle2" file="meshes/middle2.stl" scale="0.001 0.001 0.001" />
-        <mesh name="middle3" file="meshes/middle3.stl" scale="0.001 0.001 0.001" />
-        <mesh name="middle4" file="meshes/middle4.stl" scale="0.001 0.001 0.001" />
-        <mesh name="ring1" file="meshes/ring1.stl" scale="0.001 0.001 0.001" />
-        <mesh name="ring2" file="meshes/ring2.stl" scale="0.001 0.001 0.001" />
-        <mesh name="ring3" file="meshes/ring3.stl" scale="0.001 0.001 0.001" />
-        <mesh name="ring4" file="meshes/ring4.stl" scale="0.001 0.001 0.001" />
-        <mesh name="pinky1" file="meshes/pinky1.stl" scale="0.001 0.001 0.001" />
-        <mesh name="pinky2" file="meshes/pinky2.stl" scale="0.001 0.001 0.001" />
-        <mesh name="pinky3" file="meshes/pinky3.stl" scale="0.001 0.001 0.001" />
-        <mesh name="pinky4" file="meshes/pinky4.stl" scale="0.001 0.001 0.001" />
-        <mesh name="thumbmcp" file="meshes/ThumbMCP.stl" scale="0.001 0.001 0.001"  />
-        <mesh name="thumb2" file="meshes/thumb2.stl" scale="0.001 0.001 0.001" />
-        <mesh name="thumb3" file="meshes/thumb3.stl" scale="0.001 0.001 0.001" />
-        <mesh name="thumb4" file="meshes/thumb4.stl" scale="0.001 0.001 0.001" />
+        <mesh name="base" file="meshes_centered/base.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="index1" file="meshes_centered/index1.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="index2" file="meshes_centered/index2.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="index3" file="meshes_centered/index3.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="index4" file="meshes_centered/index4.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="middle1" file="meshes_centered/middle1.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="middle2" file="meshes_centered/middle2.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="middle3" file="meshes_centered/middle3.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="middle4" file="meshes_centered/middle4.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="ring1" file="meshes_centered/ring1.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="ring2" file="meshes_centered/ring2.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="ring3" file="meshes_centered/ring3.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="ring4" file="meshes_centered/ring4.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="pinky1" file="meshes_centered/pinky1.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="pinky2" file="meshes_centered/pinky2.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="pinky3" file="meshes_centered/pinky3.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="pinky4" file="meshes_centered/pinky4.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="thumbmcp" file="meshes_centered/ThumbMCP.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="thumb2" file="meshes_centered/thumb2.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="thumb3" file="meshes_centered/thumb3.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
+        <mesh name="thumb4" file="meshes_centered/thumb4.stl" scale="0.001 0.001 0.001">
+            <plugin instance="hand_plugin"/>
+        </mesh>
     </asset>
 
     <worldbody>
