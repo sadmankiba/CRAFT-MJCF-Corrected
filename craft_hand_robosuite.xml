@@ -58,7 +58,7 @@
                         <body name="index4">
                             <joint name="index_4" pos="-0.0161 -0.0869 -0.1547" axis="-1 0 0" limited="true" range="0 1.920" />
                             <geom mesh="index4" type="sdf" pos="-0.00900117 -0.0834115 -0.166073" group="0" contype="1" conaffinity="1" rgba="0.54 0.55 0.55 0" 
-                            xes="1 0 0 0 0 1" />
+                            xyaxes="1 0 0 0 0 1" />
                             <site name="index_tip" pos="0 -0.012 -0.015" size="0.001" />
                         <geom mesh="index4" type="sdf" pos="-0.00900117 -0.0834115 -0.166073" group="1" contype="0" conaffinity="0" rgba="0.54 0.55 0.55 1" xyaxes="1 0 0 0 0 1" />
                             </body>
