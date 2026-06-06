@@ -32,7 +32,7 @@ def add_defaults(root: ET.Element, variant: dict) -> None:
     joint_attrs = {"armature": "0.01"}
     if not variant["standalone"]:
         geom_attrs.update(contype="0", conaffinity="0", group="1")
-        joint_attrs.update(armature="0.02", damping="0.05", frictionloss="0.002")
+        joint_attrs.update(variant["joint_defaults"])
     elem(default, "geom", **geom_attrs)
     elem(default, "joint", **joint_attrs)
 

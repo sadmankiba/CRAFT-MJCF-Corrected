@@ -47,7 +47,7 @@ Important traits:
 - Adds `ft_frame`, `grip_site`, `ee_x`, `ee_y`, `ee_z`, and `grip_site_cylinder` sites for robosuite integration.
 - Adds force and torque sensors at `ft_frame`.
 - Splits each visual link into two SDF geoms: transparent collision geoms in group 0 and visible non-collision geoms in group 1.
-- Uses lower actuator gains than `craft_hand_corrected.xml`, so scripted finger motion may look softer or smaller under robosuite rollout control.
+- Uses moderate MCP gains and stronger distal curl gains than the first robosuite draft, so rollout control tracks fingertip motion better while still going through MuJoCo dynamics.
 - Excludes palm-to-first-link and adjacent-link contacts, while keeping external object contacts available through the SDF collision geoms.
 
 This variant is designed to be embedded as a robosuite gripper, not loaded as a complete standalone scene.
