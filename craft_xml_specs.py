@@ -108,7 +108,8 @@ VARIANTS = {
         "meshdir": "meshes",
         "ranges": "degree_range",
         "actuators": ORIGINAL_ACTUATORS,
-        "standalone": True,
+        "scene": True,
+        "robosuite": False,
     },
     "corrected": {
         "output": "craft_hand_corrected.xml",
@@ -117,7 +118,8 @@ VARIANTS = {
         "meshdir": "meshes",
         "ranges": "radian_range",
         "actuators": CORRECTED_ACTUATORS,
-        "standalone": True,
+        "scene": True,
+        "robosuite": False,
         "comment": "Changes\n- Set compiler angle=\"radian\" so joint ranges are interpreted in radians\n- Set actuator ctrlrange in radians allowing -ve min values",
     },
     "robosuite": {
@@ -128,7 +130,21 @@ VARIANTS = {
         "ranges": "radian_range",
         "actuators": ROBOSUITE_ACTUATORS,
         "joint_defaults": {"armature": "0.01", "damping": "0.02", "frictionloss": "0.001"},
-        "standalone": False,
+        "scene": False,
+        "robosuite": True,
+    },
+    "robosuite_env": {
+        "output": "craft_hand_robosuite_env.xml",
+        "model": "craft_hand_robosuite_env",
+        "angle": "radian",
+        "meshdir": ".",
+        "ranges": "radian_range",
+        "actuators": CORRECTED_ACTUATORS,
+        "joint_defaults": {"armature": "0.01", "damping": "0.02", "frictionloss": "0.001"},
+        "scene": True,
+        "robosuite": True,
+        "show_integration_sites": False,
+        "base_quat": "1 0 0 0",
     },
 }
 
@@ -139,4 +155,6 @@ ALIASES = {
     "craft_hand_corrected.xml": "corrected",
     "craft_hand_robosuite": "robosuite",
     "craft_hand_robosuite.xml": "robosuite",
+    "craft_hand_robosuite_env": "robosuite_env",
+    "craft_hand_robosuite_env.xml": "robosuite_env",
 }

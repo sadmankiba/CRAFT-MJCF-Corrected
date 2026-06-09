@@ -30,22 +30,22 @@ def add_defaults(root: ET.Element, variant: dict) -> None:
     default = elem(root, "default")
     geom_attrs = {"type": "mesh", "xyaxes": XYAXES, "rgba": RGBA_VISIBLE}
     joint_attrs = {"armature": "0.01"}
-    if not variant["standalone"]:
+    if variant["robosuite"]:
         geom_attrs.update(contype="0", conaffinity="0", group="1")
         joint_attrs.update(variant["joint_defaults"])
     elem(default, "geom", **geom_attrs)
     elem(default, "joint", **joint_attrs)
 
 
-def add_assets(root: ET.Element, standalone: bool) -> None:
+def add_assets(root: ET.Element, variant: dict) -> None:
     asset = elem(root, "asset")
-    if standalone:
+    if variant["scene"]:
         elem(asset, "texture", name="grid", type="2d", builtin="checker", width="2048", height="2048", rgb1="0.1 0.2 0.3", rgb2="0.2 0.3 0.4")
         elem(asset, "material", name="grid", texture="grid", texrepeat="8 8", reflectance="0.2")
         elem(asset, "texture", name="tennis", type="2d", builtin="flat", width="512", height="512", rgb1="1.0 1.0 0.0", rgb2="1.0 1.0 0.0")
         elem(asset, "material", name="tennis", texture="tennis", texuniform="true", reflectance="0.05")
 
-    prefix = "" if standalone else "meshes_centered/"
+    prefix = "meshes_centered/" if variant["robosuite"] else ""
     for mesh_name, mesh_file in MESH_FILES.items():
         elem(asset, "mesh", name=mesh_name, file=f"{prefix}{mesh_file}", scale=SCALE)
 
@@ -96,32 +96,39 @@ def add_finger(parent: ET.Element, links: tuple[LinkSpec, ...], range_attr: str,
         add_sdf_geom(body, link.mesh, link.sdf_pos, "1", RGBA_VISIBLE)
 
 
-def add_standalone_worldbody(root: ET.Element, variant: dict) -> None:
-    world = elem(root, "worldbody")
+def add_scene(world: ET.Element) -> None:
     elem(world, "light", pos="0.2 -0.1 0.05", dir="-0.73 0 -0.69", diffuse="1 1 1")
     elem(world, "geom", name="floor", type="plane", size="0.5 0.5 0.01", rgba="0.9 0.9 0.9 1", material="grid")
     elem(world, "camera", name="front", pos="0 -0.45 -0.3", xyaxes="1 0 0 0 -0.5 1")
     elem(world, "camera", name="top", pos="0 -0.05 0.3", xyaxes="1 0 0 0 -1 0")
     elem(world, "camera", name="side", pos="0.4 -0.1 -0.1", xyaxes="0 -1 0 0 0 1")
 
+
+def add_standalone_hand(world: ET.Element, variant: dict) -> None:
     base = elem(world, "body", name="base")
     elem(base, "geom", mesh="base")
     for links in FINGERS.values():
         add_finger(base, links, variant["ranges"], robosuite=False)
 
 
-def add_robosuite_worldbody(root: ET.Element, variant: dict) -> None:
-    world = elem(root, "worldbody")
-    base = elem(world, "body", name="base", pos="0 0 0", quat="0.00012526 0.95966156 0.00042753 -0.28115742")
+def add_robosuite_hand(world: ET.Element, variant: dict) -> None:
+    guide_alpha = "0" if not variant.get("show_integration_sites", True) else None
+    base = elem(
+        world,
+        "body",
+        name="base",
+        pos="0 0 0",
+        quat=variant.get("base_quat", "0.00012526 0.95966156 0.00042753 -0.28115742"),
+    )
     elem(base, "site", name="ft_frame", pos="0 0 0", size="0.01", rgba="1 0 0 0", type="sphere", group="1")
     elem(base, "inertial", diaginertia="0 0 0", mass="0", pos="0 0 0")
 
     eef = elem(base, "body", name="eef", pos="0 0 0.097")
-    elem(eef, "site", name="grip_site", pos="0 0 0", size="0.01", rgba="1 0 0 0.5", type="sphere", group="1")
+    elem(eef, "site", name="grip_site", pos="0 0 0", size="0.01", rgba=f"1 0 0 {guide_alpha or '0.5'}", type="sphere", group="1")
     elem(eef, "site", name="ee_x", pos="0.1 0 0", size="0.005 0.1", quat="0.707105 0 0.707108 0", rgba="1 0 0 0", type="cylinder", group="1")
     elem(eef, "site", name="ee_y", pos="0 0.1 0", size="0.005 0.1", quat="0.707105 0.707108 0 0", rgba="0 1 0 0", type="cylinder", group="1")
     elem(eef, "site", name="ee_z", pos="0 0 0.1", size="0.005 0.1", quat="1 0 0 0", rgba="0 0 1 0", type="cylinder", group="1")
-    elem(eef, "site", name="grip_site_cylinder", pos="0 0 0", size="0.005 10", rgba="0 1 0 0.3", type="cylinder", group="1")
+    elem(eef, "site", name="grip_site_cylinder", pos="0 0 0", size="0.005 10", rgba=f"0 1 0 {guide_alpha or '0.3'}", type="cylinder", group="1")
 
     palm = elem(base, "body", name="palm", pos="0 0 0", axisangle="1 0 0 0")
     fingers = elem(palm, "body", name="fingers", pos="0 0 0", axisangle="1 0 0 0")
@@ -161,20 +168,23 @@ def build_tree(variant_name: str) -> ET.Element:
     variant = VARIANTS[variant_name]
     root = ET.Element("mujoco", {"model": variant["model"]})
     elem(root, "compiler", angle=variant["angle"], meshdir=variant["meshdir"])
-    if variant["standalone"]:
+    if variant["scene"]:
         add_standalone_scene(root)
     add_defaults(root, variant)
-    if not variant["standalone"]:
+    if variant["robosuite"]:
         elem(root, "option", sdf_iterations="5", sdf_initpoints="20")
-    add_assets(root, variant["standalone"])
-    if variant["standalone"]:
-        add_standalone_worldbody(root, variant)
+    add_assets(root, variant)
+    world = elem(root, "worldbody")
+    if variant["scene"]:
+        add_scene(world)
+    if variant["robosuite"]:
+        add_robosuite_hand(world, variant)
     else:
-        add_robosuite_worldbody(root, variant)
-    add_contact(root, not variant["standalone"])
+        add_standalone_hand(world, variant)
+    add_contact(root, variant["robosuite"])
     add_equality(root)
     add_actuators(root, variant)
-    if not variant["standalone"]:
+    if variant["robosuite"]:
         sensor = elem(root, "sensor")
         elem(sensor, "force", name="force_ee", site="ft_frame")
         elem(sensor, "torque", name="torque_ee", site="ft_frame")
