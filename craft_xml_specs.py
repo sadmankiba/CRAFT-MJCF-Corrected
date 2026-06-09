@@ -99,6 +99,7 @@ def actuator_table(side_range, forward_range, curl_range, strong_kp, strong_kv, 
 ORIGINAL_ACTUATORS = actuator_table("-45 45", "0 90", "0 110", "0.5", "0.1", "0.1", "0.1")
 CORRECTED_ACTUATORS = actuator_table("-1.571 1.571", "-0.392 2.0", "0 1.920", "2.0", "0.2", "0.1", "0.1")
 ROBOSUITE_ACTUATORS = actuator_table("-1.571 1.571", "0 2.0", "0 1.920", "0.5", "0.1", "0.2", "0.05")
+ROBOSUITE_ENV_ACTUATORS = actuator_table("-1.571 1.571", "-0.392 2.0", "0 1.920", "2.0", "0.2", "0.4", "0.1")
 
 VARIANTS = {
     "original": {
@@ -138,8 +139,9 @@ VARIANTS = {
         "model": "craft_hand_robosuite_env",
         "angle": "radian",
         "meshdir": ".",
+        "inertiagrouprange": "0 0", # ensures only collision geoms contribute inertia
         "ranges": "radian_range",
-        "actuators": CORRECTED_ACTUATORS,
+        "actuators": ROBOSUITE_ENV_ACTUATORS,
         "joint_defaults": {"armature": "0.01", "damping": "0.02", "frictionloss": "0.001"},
         "scene": True,
         "robosuite": True,

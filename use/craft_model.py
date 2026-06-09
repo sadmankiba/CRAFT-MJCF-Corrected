@@ -10,7 +10,7 @@ import numpy as np
 
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
-DEFAULT_MODEL = REPO_ROOT / "craft_hand_robosuite_env.xml"
+DEFAULT_MODEL = REPO_ROOT / "craft_hand_corrected.xml"
 DEFAULT_USE_DIR = REPO_ROOT / "use"
 
 

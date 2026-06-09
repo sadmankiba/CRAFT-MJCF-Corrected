@@ -167,7 +167,13 @@ def add_actuators(root: ET.Element, variant: dict) -> None:
 def build_tree(variant_name: str) -> ET.Element:
     variant = VARIANTS[variant_name]
     root = ET.Element("mujoco", {"model": variant["model"]})
-    elem(root, "compiler", angle=variant["angle"], meshdir=variant["meshdir"])
+    elem(
+        root,
+        "compiler",
+        angle=variant["angle"],
+        meshdir=variant["meshdir"],
+        inertiagrouprange=variant.get("inertiagrouprange"),
+    )
     if variant["scene"]:
         add_standalone_scene(root)
     add_defaults(root, variant)

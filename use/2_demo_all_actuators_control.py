@@ -35,6 +35,7 @@ from craft_sequences import interp
 
 
 DEFAULT_OUTPUT = DEFAULT_USE_DIR / "demo_all_actuators.mp4"
+DO_NOTHING_VIDEO_SECONDS = 5
 
 
 @dataclass
@@ -144,15 +145,47 @@ def hold_target(
     return frame_index
 
 
+def run_do_nothing(
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    renderer: CraftRenderer,
+    args: argparse.Namespace,
+) -> None:
+    """Run from the zeroed pose without applying scripted controls."""
+    scalar_joint_types = {int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE)}
+    for joint_id in range(model.njnt):
+        if int(model.jnt_type[joint_id]) in scalar_joint_types:
+            data.qpos[joint_qpos_adr(model, joint_id)] = 0.0
+    data.qvel[:] = 0.0
+    data.ctrl[:] = 0.0
+    mujoco.mj_forward(model, data)
+    lines = ["CRAFT all-actuators demo | manual control", "no scripted actuator controls"]
+
+    if args.output_video is not None:
+        frame_count = DO_NOTHING_VIDEO_SECONDS * args.fps
+        print(f"Saving the first {DO_NOTHING_VIDEO_SECONDS} seconds without scripted controls")
+        for _ in range(frame_count):
+            for _ in range(args.sim_steps_per_frame):
+                mujoco.mj_step(model, data)
+            renderer.render(data, lines)
+            if args.onscreen:
+                time.sleep(max(0.0, 1.0 / args.fps))
+        return
+
+    print("Manual control enabled; close the viewer window or press Ctrl-C to exit.")
+    try:
+        while renderer.viewer_is_running():
+            for _ in range(args.sim_steps_per_frame):
+                mujoco.mj_step(model, data)
+            renderer.render(data, lines)
+            time.sleep(max(0.0, 1.0 / args.fps))
+    except KeyboardInterrupt:
+        print("\nClosing onscreen viewer")
+
+
 def run_demo(args: argparse.Namespace) -> None:
-    model, data = load_model(DEFAULT_MODEL)
-    infos = actuator_demo_infos(model, data, args.range_source)
-
-    initial_ctrl = np.zeros(model.nu, dtype=float)
-    for info in infos:
-        initial_ctrl[info.actuator_id] = info.initial
-
-    frame_index = 0
+    model, data = load_model(args.model)
+    print(f"Loaded {args.model}")
 
     with CraftRenderer(
         model,
@@ -164,6 +197,16 @@ def run_demo(args: argparse.Namespace) -> None:
         overlay=args.overlay,
         progress_interval=100,
     ) as renderer:
+        if args.do_nothing:
+            run_do_nothing(model, data, renderer, args)
+            return
+
+        infos = actuator_demo_infos(model, data, args.range_source)
+        initial_ctrl = np.zeros(model.nu, dtype=float)
+        for info in infos:
+            initial_ctrl[info.actuator_id] = info.initial
+
+        frame_index = 0
         for info in infos:
             ctrl = initial_ctrl.copy()
             print(
@@ -224,6 +267,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--onscreen", action="store_true", help="Render in a MuJoCo passive viewer")
     parser.add_argument(
+        "--model",
+        type=pathlib.Path,
+        default=DEFAULT_MODEL,
+        help="Path to CRAFT hand MJCF",
+    )
+    parser.add_argument(
         "--output-video",
         type=pathlib.Path,
         default=DEFAULT_OUTPUT,
@@ -237,12 +286,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pause-steps", type=int, default=20)
     parser.add_argument("--overlay", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument(
+        "--do-nothing",
+        action="store_true",
+        help="Run from the initial zeroed pose without scripted actuator controls",
+    )
+    parser.add_argument(
         "--range-source",
         choices=["joint", "actuator"],
         default="joint",
         help=(
-            "Use compiled joint limits by default. The raw actuator ctrlrange in this MJCF is specified "
-            "as degree-like values, so --range-source actuator is mainly for debugging."
+            "Use compiled joint limits by default."
         ),
     )
     args = parser.parse_args()
@@ -255,6 +308,7 @@ def parse_args() -> argparse.Namespace:
     if args.sim_steps_per_frame <= 0:
         parser.error("--sim-steps-per-frame must be positive")
 
+    args.model = args.model.resolve()
     if args.output_video:
         args.output_video = pathlib.Path(
             (args.output_video).with_suffix("").as_posix()

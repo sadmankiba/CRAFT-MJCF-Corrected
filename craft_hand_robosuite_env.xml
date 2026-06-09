@@ -1,5 +1,5 @@
 <mujoco model="craft_hand_robosuite_env">
-    <compiler angle="radian" meshdir="." />
+    <compiler angle="radian" meshdir="." inertiagrouprange="0 0" />
     <visual>
         <global offwidth="1920" offheight="1080" />
         <quality shadowsize="0" offsamples="8" />
@@ -196,19 +196,19 @@
     <actuator>
         <position name="index_1" joint="index_1" ctrllimited="true" ctrlrange="-1.571 1.571" kp="2.0" kv="0.2" />
         <position name="index_2" joint="index_2" ctrllimited="true" ctrlrange="-0.392 2.0" kp="2.0" kv="0.2" />
-        <position name="index_3" joint="index_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.1" kv="0.1" />
+        <position name="index_3" joint="index_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.4" kv="0.1" />
         <position name="middle_1" joint="middle_1" ctrllimited="true" ctrlrange="-1.571 1.571" kp="2.0" kv="0.2" />
         <position name="middle_2" joint="middle_2" ctrllimited="true" ctrlrange="-0.392 2.0" kp="2.0" kv="0.2" />
-        <position name="middle_3" joint="middle_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.1" kv="0.1" />
+        <position name="middle_3" joint="middle_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.4" kv="0.1" />
         <position name="ring_1" joint="ring_1" ctrllimited="true" ctrlrange="-1.571 1.571" kp="2.0" kv="0.2" />
         <position name="ring_2" joint="ring_2" ctrllimited="true" ctrlrange="-0.392 2.0" kp="2.0" kv="0.2" />
-        <position name="ring_3" joint="ring_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.1" kv="0.1" />
+        <position name="ring_3" joint="ring_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.4" kv="0.1" />
         <position name="pinky_1" joint="pinky_1" ctrllimited="true" ctrlrange="-1.571 1.571" kp="2.0" kv="0.2" />
         <position name="pinky_2" joint="pinky_2" ctrllimited="true" ctrlrange="-0.392 2.0" kp="2.0" kv="0.2" />
-        <position name="pinky_3" joint="pinky_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.1" kv="0.1" />
+        <position name="pinky_3" joint="pinky_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.4" kv="0.1" />
         <position name="thumb_mcp" joint="thumb_mcp" ctrllimited="true" ctrlrange="-1.571 1.571" kp="2.0" kv="0.2" />
         <position name="thumb_2" joint="thumb_2" ctrllimited="true" ctrlrange="-0.392 2.0" kp="2.0" kv="0.2" />
-        <position name="thumb_3" joint="thumb_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.1" kv="0.1" />
+        <position name="thumb_3" joint="thumb_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.4" kv="0.1" />
     </actuator>
     <sensor>
         <force name="force_ee" site="ft_frame" />
