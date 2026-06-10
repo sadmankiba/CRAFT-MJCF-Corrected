@@ -98,7 +98,9 @@ def actuator_table(side_range, forward_range, curl_range, strong_kp, strong_kv, 
 
 ORIGINAL_ACTUATORS = actuator_table("-45 45", "0 90", "0 110", "0.5", "0.1", "0.1", "0.1")
 CORRECTED_ACTUATORS = actuator_table("-1.571 1.571", "-0.392 2.0", "0 1.920", "2.0", "0.2", "0.1", "0.1")
-ROBOSUITE_ACTUATORS = actuator_table("-1.571 1.571", "-0.392 2.0", "0 1.920", "2.0", "0.2", "0.4", "0.1")
+
+# Changed curl_kp 0.4 -> 0.2 to have less curl in Allegro -> CRAFT mapping in DexJoCo
+ROBOSUITE_ACTUATORS = actuator_table("-1.571 1.571", "-0.392 2.0", "0 1.920", "2.0", "0.2", "0.2", "0.1")
 
 VARIANTS = {
     "original": {

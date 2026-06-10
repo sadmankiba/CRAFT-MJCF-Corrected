@@ -28,8 +28,6 @@
         <mesh name="thumb3" file="meshes_centered/thumb3.stl" scale="0.001 0.001 0.001" />
         <mesh name="thumb4" file="meshes_centered/thumb4.stl" scale="0.001 0.001 0.001" />
     </asset>
-    
-    <!-- Note: The new centered meshes do not require rotation of each geom. We bake the rotation into each geom to neutralize the rotation of the hand. -->
     <worldbody>
         <body name="base" pos="0 0 0" quat="0.00012526 0.95966156 0.00042753 -0.28115742">
             <site name="ft_frame" pos="0 0 0" size="0.01" rgba="1 0 0 0" type="sphere" group="1" />
@@ -184,19 +182,19 @@
     <actuator>
         <position name="index_1" joint="index_1" ctrllimited="true" ctrlrange="-1.571 1.571" kp="2.0" kv="0.2" />
         <position name="index_2" joint="index_2" ctrllimited="true" ctrlrange="-0.392 2.0" kp="2.0" kv="0.2" />
-        <position name="index_3" joint="index_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.4" kv="0.1" />
+        <position name="index_3" joint="index_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.2" kv="0.1" />
         <position name="middle_1" joint="middle_1" ctrllimited="true" ctrlrange="-1.571 1.571" kp="2.0" kv="0.2" />
         <position name="middle_2" joint="middle_2" ctrllimited="true" ctrlrange="-0.392 2.0" kp="2.0" kv="0.2" />
-        <position name="middle_3" joint="middle_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.4" kv="0.1" />
+        <position name="middle_3" joint="middle_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.2" kv="0.1" />
         <position name="ring_1" joint="ring_1" ctrllimited="true" ctrlrange="-1.571 1.571" kp="2.0" kv="0.2" />
         <position name="ring_2" joint="ring_2" ctrllimited="true" ctrlrange="-0.392 2.0" kp="2.0" kv="0.2" />
-        <position name="ring_3" joint="ring_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.4" kv="0.1" />
+        <position name="ring_3" joint="ring_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.2" kv="0.1" />
         <position name="pinky_1" joint="pinky_1" ctrllimited="true" ctrlrange="-1.571 1.571" kp="2.0" kv="0.2" />
         <position name="pinky_2" joint="pinky_2" ctrllimited="true" ctrlrange="-0.392 2.0" kp="2.0" kv="0.2" />
-        <position name="pinky_3" joint="pinky_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.4" kv="0.1" />
+        <position name="pinky_3" joint="pinky_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.2" kv="0.1" />
         <position name="thumb_mcp" joint="thumb_mcp" ctrllimited="true" ctrlrange="-1.571 1.571" kp="2.0" kv="0.2" />
         <position name="thumb_2" joint="thumb_2" ctrllimited="true" ctrlrange="-0.392 2.0" kp="2.0" kv="0.2" />
-        <position name="thumb_3" joint="thumb_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.4" kv="0.1" />
+        <position name="thumb_3" joint="thumb_3" ctrllimited="true" ctrlrange="0 1.920" kp="0.2" kv="0.1" />
     </actuator>
     <sensor>
         <force name="force_ee" site="ft_frame" />
